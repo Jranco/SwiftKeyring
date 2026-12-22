@@ -1,0 +1,9 @@
+flowchart LR
+  A["Sender P-256 private key<br/>(Secure Enclave)<br/>and recipient P-256 public key"] --> E["P-256 ECDH"]
+  B["Recipient ML-KEM-768<br/>public key"] --> K["ML-KEM-768<br/>encapsulate"]
+  E -->|secret 1| H["HKDF-SHA256<br/>salt = sender pk, recipient pk,<br/>ML-KEM ciphertext"]
+  K -->|secret 2| H
+  H -->|AES-256 key| G["AES-256-GCM seal<br/>AAD = sender pk"]
+  P["Plaintext"] --> G
+  K -->|ML-KEM ciphertext| V["Envelope"]
+  G -->|nonce, ciphertext, tag| V

@@ -1,0 +1,17 @@
+sequenceDiagram
+  autonumber
+  participant D as Device (SwiftKeyring)
+  participant A as Apple ID
+  participant T as App Attest
+  participant R as Relying party
+  D->>D: resolve default key, generate nonce
+  D->>A: Sign in with Apple, SHA-256(nonce)
+  A-->>D: identity token
+  opt App Attest supported
+    D->>T: generateKey, attestKey over SHA-256(identity token)
+    T-->>D: key id + attestation object
+  end
+  D->>D: assemble AuthBundle with P-256 public key
+  D->>D: render QR code
+  R->>D: scan QR code
+  R->>R: verify token, nonce and attestation

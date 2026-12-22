@@ -1,0 +1,30 @@
+sequenceDiagram
+  autonumber
+  participant A as Alice
+  participant B as Bob
+  Note over A,B: 1. Create keys: P-256 + ML-KEM-768, private keys stay in each Secure Enclave
+  A->>A: createKey()
+  B->>B: createKey()
+  Note over A,B: 2. Alice's public keys reach Bob, by one of five paths
+  alt CloudKit, per contact
+    A->>B: shareKey(id:withContact:), then acceptShare(url:)
+  else Plain QR
+    A->>B: buildKeyShareQRCode, then importKeyShareQRCode
+  else Attested QR (often too big for one code)
+    A->>B: buildAttestedKeyShareQRCode, then importAttestedKeyShareQRCode
+  else Live channel
+    A->>B: exchangeKeyOverChannel, both sides at once
+  else Attested live channel
+    A->>B: exchangeAttestedKeyOverChannel, both sides at once
+  end
+  Note over B: SharedKeyringEntry with both of Alice's public keys.<br/>Attested paths: Bob's backend must verify the proof.
+  Note over A,B: 3. Bob encrypts
+  B->>B: secret 1 = P-256 ECDH(Bob private, Alice public)
+  B->>B: secret 2 + ciphertext = ML-KEM-768 encapsulate(Alice public)
+  B->>B: HKDF-SHA256 over both secrets, then AES-256-GCM seal
+  Note over A,B: 4. Transport is up to the app
+  B->>A: Envelope
+  Note over A,B: 5. Alice decrypts
+  A->>A: secret 1 = P-256 ECDH(Alice private, Bob public)
+  A->>A: secret 2 = ML-KEM-768 decapsulate(ciphertext)
+  A->>A: same HKDF, then AES-256-GCM open

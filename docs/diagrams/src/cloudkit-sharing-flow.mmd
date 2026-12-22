@@ -1,0 +1,15 @@
+flowchart TD
+  A["Both devices call<br/>exchangeCloudKitShareOverChannel"] --> B["Read my CloudKit user record name"]
+  B --> C["Swap hello messages<br/>(record names) over the channel"]
+  C --> D{"Zone for this<br/>contact exists?"}
+  D -- no --> E["Create the contact's zone"]
+  D -- yes --> F["Fetch or create the zone-wide CKShare<br/>publicPermission = .none"]
+  E --> F
+  F --> G["Add the contact as the only<br/>read-only participant"]
+  G --> H["Save record + share atomically<br/>my private database"]
+  H --> I["Swap invite messages<br/>(share URLs) over the channel"]
+  I --> J["acceptShare(url:)<br/>read their key from my shared database"]
+  J --> K{"Share owned by the<br/>contact who said hello?"}
+  K -- no --> L["Throw invalidContactMessage"]
+  K -- yes --> M["Return record name + ContactShareState"]
+  M --> N["contactKey(for:) compares it with<br/>the key exchanged in person"]

@@ -1,0 +1,26 @@
+sequenceDiagram
+  autonumber
+  participant S as SwiftKeyring
+  participant K as Keyring (Keychain)
+  participant E as Secure Enclave
+  participant I as Apple ID
+  participant T as App Attest
+  participant R as Relying party
+  S->>K: resolve default key
+  K-->>S: nil, no default entry yet
+  S->>E: generate P-256 + ML-KEM-768 keys
+  E-->>S: public keys + wrapped blobs
+  S->>K: write blobs + manifest, this device only
+  S->>I: Sign in with Apple, SHA-256(nonce)
+  I-->>S: identityToken, userIdentifier
+  opt App Attest supported
+    S->>T: generateKey, attestKey over SHA-256(identityToken)
+    T-->>S: keyId, attestation object
+    S->>K: write App Attest keyId, this device only
+  end
+  S->>S: AuthBundle to sorted-key JSON to QR code
+  R->>S: scan QR code
+  R->>I: get Apple's public keys
+  I-->>R: keys to check the token signature
+  R->>R: check nonce hash, attestation and counter
+  R->>R: P-256 public key trusted for this identity on this device

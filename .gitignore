@@ -1,0 +1,12 @@
+.DS_Store
+/.build
+/Packages
+.swiftpm/
+xcuserdata/
+DerivedData/
+.netrc
+*.xcodeproj
+!Examples/**/*.xcodeproj
+*.local.md
+.vscode/
+.index-build/

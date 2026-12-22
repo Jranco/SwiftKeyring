@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SwiftKeyring Architecture Map</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column, each diagram in its own scrollable plate, captions in mono like code comments */
+:root {
+  --bg: #f5f7f6;
+  --surface: #ffffff;
+  --fg: #17201d;
+  --muted: #56635e;
+  --line: #d6dedb;
+  --accent: #1f6f5c;
+  --pq: #6a3fb5;
+  --classic: #9a5a12;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111715; --surface: #18201d; --fg: #e4ebe8; --muted: #9aa8a3; --line: #2c3833;
+    --accent: #5cc3a6; --pq: #b494f0; --classic: #e0a45a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111715; --surface: #18201d; --fg: #e4ebe8; --muted: #9aa8a3; --line: #2c3833;
+  --accent: #5cc3a6; --pq: #b494f0; --classic: #e0a45a; color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body);
+  font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 64px;
+}
+main { max-width: 1080px; margin: 0 auto; display: grid; gap: 48px; }
+header { display: grid; gap: 10px; max-width: 68ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(26px, 4vw, 34px); line-height: 1.15; margin: 0; font-weight: 600; text-wrap: balance; }
+h2 { font-size: 21px; margin: 0; font-weight: 600; text-wrap: balance; }
+p { margin: 0; max-width: 68ch; color: var(--muted); }
+p strong { color: var(--fg); font-weight: 500; }
+code { font-family: var(--font-mono); font-size: .9em; }
+section { display: grid; gap: 14px; min-width: 0; }
+.plate {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  padding: 20px; overflow-x: auto; min-width: 0;
+}
+.plate pre.mermaid { margin: 0; background: transparent; }
+.keys { display: flex; flex-wrap: wrap; gap: 8px 20px; font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+.keys span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+.sw.pq { background: var(--pq); } .sw.cl { background: var(--classic); } .sw.ac { background: var(--accent); }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 28px; }
+.notes div { display: grid; gap: 4px; min-width: 0; }
+.notes h3 { margin: 0; font-size: 13px; font-family: var(--font-mono); font-weight: 500; color: var(--fg); }
+.notes p { font-size: 14px; }
+</style>
+</head>
+<body>
+
+
+<main>
+  <header>
+    <div class="eyebrow">SwiftKeyring · iOS 26 / macOS 26 · P-256 + ML-KEM-768</div>
+    <h1>How the keyring fits together, and how two people exchange keys</h1>
+    <p>Three views of the package as it stands after the post-quantum-only change: the module architecture, the decision flow when two people share keys, and a step-by-step sequence for the live-channel exchange followed by the first encrypted message.</p>
+    <div class="keys">
+      <span><i class="sw pq"></i>post-quantum (ML-KEM-768)</span>
+      <span><i class="sw cl"></i>classical, outside the package's control</span>
+      <span><i class="sw ac"></i>SwiftKeyring code</span>
+    </div>
+  </header>
+
+  <section>
+    <div class="eyebrow">1 · Architecture</div>
+    <h2>Modules and what they talk to</h2>
+    <p>The app only calls the <code>SwiftKeyring</code> facade. Everything under it is internal. Private keys live in the Secure Enclave and never leave it. The Keychain holds only wrapped blobs that this device's enclave can use. Only <strong>public</strong> halves leave the device, through CloudKit, a QR code or a live channel.</p>
+    <div class="plate">
+<pre class="mermaid">
+flowchart TB
+  App["Consuming app<br/>(UI, QR scanner, channel adapter)"]
+  Backend["Relying-party backend<br/>verifies SIWA token, App Attest,<br/>keyBindingHash"]
+
+  subgraph Facade["SwiftKeyring facade (@MainActor)"]
+    F1["Keys<br/>createKey · listKeys · deleteKey<br/>publicKeys(for:) · resetAll"]
+    F2["Encryption<br/>encrypt(_:using:to:) · decrypt(_:using:)"]
+    F3["Sharing<br/>shareKey(withContact:) · acceptShare<br/>contactShareState · contactKey · sharedKeys<br/>revokeShare · exchangeCloudKitShareOverChannel<br/>build/importKeyShareQRCode<br/>build/importAttestedKeyShareQRCode<br/>exchange(Attested)KeyOverChannel<br/>qrImportedKeys · deletePeerKey"]
+    F4["Sign-in<br/>buildSignInQRCode · buildAuthBundle"]
+  end
+
+  subgraph Core
+    KS["KeyringStore<br/>manifest + 2 wrapped blobs per key<br/>key.&lt;uuid&gt; (P-256)<br/>pqkey.&lt;uuid&gt; (ML-KEM-768)"]
+    KF["SecureEnclaveKeyFactory<br/>generate · restore"]
+    PS["PeerKeyStore<br/>imported SharedKeyringEntry list"]
+    KP["KeychainProviding"]
+    KC["KeychainStore"]
+    MK["MockKeychainProvider (tests)"]
+  end
+
+  subgraph Crypto
+    ENC["KeyringEncryption<br/>P-256 ECDH + ML-KEM-768 encaps<br/>→ HKDF-SHA256 → AES-256-GCM"]
+  end
+
+  subgraph Sharing
+    CK["KeyringCloudSharingService<br/>one zone + CKShare per contact<br/>CKRecord: publicKey + postQuantumPublicKey"]
+    QR["PublicKeyQRPayload"]
+    AT["AttestedKeyShareBundle<br/>+ keyBindingHash"]
+    CH["KeyExchangeChannel protocol<br/>send / receive"]
+    SE["SharedKeyringEntry<br/>publicKey + postQuantumPublicKey + source"]
+  end
+
+  subgraph Auth
+    SIWA["SignInWithAppleCoordinator"]
+    AA["AppAttestProvider"]
+    AB["AuthBundle"]
+  end
+
+  QRG["QRCodeGenerator"]
+
+  Enclave[("Secure Enclave<br/>P-256 + ML-KEM-768 private keys")]
+  Keychain[("Keychain<br/>own key blobs: this device only<br/>peer public keys: synced by default")]
+  CloudKit[("CloudKit<br/>owner's private DB, CKShare<br/>invite-only, read-only")]
+  Apple[("Apple ID / App Attest<br/>classical signatures")]
+  Transport[("App's transport<br/>e.g. SecureNearbyChannel")]
+
+  App --> Facade
+  F1 --> KS
+  F2 --> ENC
+  F2 --> KS
+  F3 --> CK
+  F3 --> QR
+  F3 --> AT
+  F3 --> CH
+  F3 --> PS
+  F3 --> QRG
+  F4 --> SIWA
+  F4 --> AA
+  F4 --> AB
+  AT --> AB
+  CK --> SE
+  PS --> SE
+  KS --> KP
+  KS --> KF
+  KF --> Enclave
+  PS --> KP
+  KP --> KC
+  KP -.-> MK
+  KC --> Keychain
+  CK --> CloudKit
+  SIWA --> Apple
+  AA --> Apple
+  CH --> Transport
+  App -. "AuthBundle to verify" .-> Backend
+
+  classDef pq fill:#ece4fb,stroke:#6a3fb5,color:#2a1752
+  classDef cl fill:#f8ead8,stroke:#9a5a12,color:#3d2405
+  classDef sk fill:#e1f1ec,stroke:#1f6f5c,color:#0f2e26
+  class ENC,KS,KF,Enclave pq
+  class SIWA,AA,Apple,Transport cl
+  class F1,F2,F3,F4,PS,KP,KC,MK,CK,QR,AT,CH,SE,AB,QRG sk
+</pre>
+    </div>
+  </section>
+
+  <section>
+    <div class="eyebrow">2 · Flow</div>
+    <h2>Two people exchange keys</h2>
+    <p>Five paths, one result. Whichever path is used, the peer ends up as a <code>SharedKeyringEntry</code> holding <strong>both</strong> public keys, and every import is rejected unless both parse. After that, encryption is the same for everyone.</p>
+    <div class="plate">
+<pre class="mermaid">
+flowchart TD
+  Start(["Alice and Bob each call createKey()<br/>→ P-256 + ML-KEM-768, private keys in Secure Enclave"])
+  Near{"Standing next<br/>to each other?"}
+  Live{"Devices already connected<br/>(BLE / Multipeer)?"}
+  Ident{"Need proof of<br/>who is holding the phone?"}
+  Ident2{"Need proof of<br/>who is holding the phone?"}
+
+  CKS["Alice: shareKey(withContact:)<br/>returns a link, she sends it to Bob"]
+  CKA["Bob: acceptShare(url: or metadata:)<br/>source = .cloudKit"]
+
+  QRP["buildKeyShareQRCode<br/>~1.8 KB QR"]
+  QRI["importKeyShareQRCode<br/>source = .qrShare"]
+  QRA["buildAttestedKeyShareQRCode<br/>⚠ usually too big for one QR"]
+  QRAI["importAttestedKeyShareQRCode<br/>source = .qrShareAttested"]
+
+  CHP["exchangeKeyOverChannel<br/>both sides at once<br/>source = .nearbyChannel"]
+  CHA["exchangeAttestedKeyOverChannel<br/>both sides at once<br/>source = .nearbyChannelAttested"]
+
+  Val{"validatedEntry:<br/>P-256 and ML-KEM-768<br/>both parse?"}
+  Rej["Reject<br/>invalidQRSharePublicKey"]
+  Store["PeerKeyStore.importEntry<br/>synced via iCloud Keychain by default"]
+  Verify{"Attested path:<br/>backend verifies SIWA token,<br/>App Attest + keyBindingHash"}
+  Roll["deletePeerKey(id:)"]
+  Ready(["Peer usable:<br/>encrypt(msg, to: peer.publicKeys)<br/>hybrid P-256 + ML-KEM-768"])
+
+  Start --> Near
+  Near -- "no, any distance" --> CKS --> CKA --> Ready
+  Near -- yes --> Live
+  Live -- yes --> Ident
+  Live -- "no, show a code" --> Ident2
+  Ident -- no --> CHP --> Val
+  Ident -- yes --> CHA --> Val
+  Ident2 -- no --> QRP --> QRI --> Val
+  Ident2 -- yes --> QRA --> QRAI --> Val
+  Val -- no --> Rej
+  Val -- yes --> Store --> Verify
+  Verify -- "plain path, or verified" --> Ready
+  Verify -- "verification failed" --> Roll
+
+  classDef pq fill:#ece4fb,stroke:#6a3fb5,color:#2a1752
+  classDef warn fill:#f8ead8,stroke:#9a5a12,color:#3d2405
+  class Ready,Start pq
+  class QRA,Rej,Roll warn
+</pre>
+    </div>
+    <div class="notes">
+      <div><h3>CloudKit path</h3><p>The ML-KEM key travels as a field on the shared CKRecord. Bob's copy comes from <code>sharedKeys()</code>, not from <code>PeerKeyStore</code>. It covers one direction: Bob shares his own key back separately. <code>contactKey(for:)</code> says whether the key matches one exchanged in person.</p></div>
+      <div><h3>QR paths</h3><p>A QR code is a broadcast, so anyone who photographs it can import the key. The attested QR usually overflows once the App Attest object is included.</p></div>
+      <div><h3>Channel paths</h3><p>Symmetric: both devices send and receive concurrently. No size limit, so this is the practical home for the attested payload.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="eyebrow">3 · Sequence</div>
+    <h2>Attested live-channel exchange, then the first message</h2>
+    <p>Both devices run the same code at the same time. Only Alice's side is expanded. Bob mirrors it. The <code>opt</code> block is what the attested variant adds on top of <code>exchangeKeyOverChannel</code>.</p>
+    <div class="plate">
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor A as Alice (app)
+  participant SKA as SwiftKeyring (Alice)
+  participant KCA as Keychain + Secure Enclave (Alice)
+  participant AP as Apple SIWA / App Attest
+  participant CH as KeyExchangeChannel
+  participant SKB as SwiftKeyring (Bob)
+  participant BE as Alice's backend
+  actor B as Bob (app)
+
+  Note over A,B: Channel already connected and authenticated by the app (e.g. SecureNearbyChannel)
+  A->>SKA: exchangeAttestedKeyOverChannel(using: id, channel)
+  B->>SKB: exchangeAttestedKeyOverChannel(using: id, channel)
+  SKA->>KCA: loadEntry(id) → Secure Enclave key handles (P-256, ML-KEM-768)
+  opt Attested variant
+    SKA->>AP: Sign in with Apple
+    AP-->>SKA: identityToken, rawNonce, userIdentifier
+    SKA->>SKA: keyBindingHash = SHA-256(token ‖ P-256 pk ‖ ML-KEM pk)
+    SKA->>AP: attestKey(clientDataHash = keyBindingHash)
+    AP-->>SKA: attestation object (if supported)
+  end
+  SKA->>SKA: AttestedKeyShareBundle → canonical JSON
+  par Alice sends while receiving
+    SKA->>CH: send(Alice bundle)
+    CH-->>SKB: Alice bundle
+  and Bob sends while receiving
+    SKB->>CH: send(Bob bundle)
+    CH-->>SKA: Bob bundle
+  end
+  SKA->>SKA: decode + validatedEntry (both keys must parse)
+  SKA->>KCA: PeerKeyStore.importEntry(Bob, .nearbyChannelAttested)
+  SKA-->>A: (Bob entry, Bob AuthBundle)
+  A->>BE: verify Bob token, attestation, keyBindingHash
+  alt verification fails
+    BE-->>A: rejected
+    A->>SKA: deletePeerKey(Bob id)
+  else verified
+    BE-->>A: ok
+  end
+
+  Note over A,B: First message, any transport
+  A->>SKA: encrypt(msg, to: Bob.publicKeys)
+  SKA->>SKA: ss1 = P-256 ECDH(Alice sk, Bob pk), in the enclave
+  SKA->>SKA: (ss2, ct) = ML-KEM-768.encapsulate(Bob ML-KEM pk)
+  SKA->>SKA: key = HKDF(ss1 ‖ ss2, salt = Alice pk ‖ Bob pk ‖ ct)
+  SKA->>SKA: AES-256-GCM seal, AAD = Alice pk
+  SKA-->>A: Envelope (senderPublicKey, mlkem768Encapsulated, nonce, ciphertext, tag)
+  A-)B: Envelope
+  B->>SKB: decrypt(envelope)
+  SKB->>SKB: ss1 = P-256 ECDH(Bob sk, Alice pk), in the enclave
+  SKB->>SKB: ss2 = ML-KEM-768.decapsulate(ct), in the enclave
+  SKB->>SKB: same HKDF, AES-GCM open
+  SKB-->>B: plaintext (fails closed if either half is wrong)
+</pre>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({ startOnLoad: true, theme: dark ? 'dark' : 'default', securityLevel: 'loose' });
+</script>
+</body>
+</html>

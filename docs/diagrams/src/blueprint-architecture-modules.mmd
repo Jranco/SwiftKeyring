@@ -1,0 +1,12 @@
+flowchart TB
+  App["Host app"] --> F["SwiftKeyring.swift (facade)"]
+  F --> Core["Core<br/>KeyringStore · PeerKeyStore<br/>SecureEnclaveKeyFactory · KeychainStore"]
+  F --> Crypto["Crypto<br/>KeyringEncryption<br/>P-256 + ML-KEM-768, only mode"]
+  F --> Auth["Auth<br/>Sign in with Apple<br/>App Attest · AuthBundle"]
+  F --> QR["QR<br/>QRCodeGenerator"]
+  F --> Sharing["Sharing<br/>CloudKit per contact<br/>QR payloads · KeyExchangeChannel"]
+  Core --> SE[("Secure Enclave<br/>and Keychain")]
+  Crypto --> CK[("CryptoKit")]
+  Auth --> AP[("AuthenticationServices<br/>and DeviceCheck")]
+  QR --> CI[("CoreImage")]
+  Sharing --> CL[("CloudKit")]

@@ -1,0 +1,18 @@
+flowchart TD
+  A["App resolves the default key"] --> B{"Default entry<br/>in the keyring?"}
+  B -- no --> C["Generate P-256 + ML-KEM-768<br/>in the Secure Enclave"]
+  C --> D["Store wrapped blobs + manifest<br/>Keychain, this device only"]
+  D --> E["Default key ready"]
+  B -- yes --> E
+  E --> F["Generate nonce + SHA-256(nonce)"]
+  F --> G["Sign in with Apple<br/>user approves"]
+  G --> H["Receive identity token<br/>and user identifier"]
+  H --> I{"App Attest<br/>supported?"}
+  I -- yes --> J["Generate + attest key<br/>clientDataHash = SHA-256(token)"]
+  J --> K["Assemble AuthBundle<br/>with P-256 public key"]
+  I -- no --> K
+  K --> L["Render QR code"]
+  L --> M["Relying party scans it"]
+  M --> N{"Backend verifies token,<br/>nonce and attestation"}
+  N -- fails --> O["Reject or step-up challenge"]
+  N -- passes --> P["Public key trusted for this<br/>identity on this device"]

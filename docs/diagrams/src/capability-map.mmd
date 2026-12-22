@@ -1,0 +1,10 @@
+flowchart TB
+  K["Keyring management<br/>createKey · listKeys · deleteKey · resetAll · publicKeys<br/>P-256 + ML-KEM-768 private keys in the Secure Enclave<br/>Keychain holds wrapped blobs, this device only"]
+  K --> E["Peer-to-peer encryption<br/>encrypt · decrypt<br/>P-256 + ML-KEM-768 hybrid, only mode"]
+  K --> S["Sign-in + QR handshake<br/>buildSignInQRCode · buildAuthBundle<br/>attestation optional"]
+  K --> C["Share by CloudKit<br/>shareKey · acceptShare · contactShareState<br/>one share per contact and direction"]
+  K --> Q["Share by QR or live channel<br/>plain or attested<br/>public keys only"]
+  E --> N["No external system<br/>works offline"]
+  S --> A["Apple ID + App Attest<br/>your backend verifies"]
+  C --> I["CloudKit<br/>another iCloud account"]
+  Q --> P["Plain: no external system<br/>Attested: Apple ID + App Attest"]

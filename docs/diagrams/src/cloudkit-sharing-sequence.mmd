@@ -1,0 +1,20 @@
+sequenceDiagram
+  autonumber
+  participant A as Alice's app
+  participant C as CloudKit
+  participant B as Bob's app
+  Note over A,B: Both sides run the same steps. Alice's share to Bob is shown.
+  A->>B: hello (record name), over the channel
+  B->>A: hello (record name), over the channel
+  A->>C: look up Bob's contact zone
+  C-->>A: zoneNotFound
+  A->>C: create zone
+  A->>C: shareParticipant(forUserRecordID: Bob)
+  C-->>A: participant, set to read-only
+  A->>C: save record + zone-wide CKShare, private database
+  C-->>A: saved share with URL
+  A->>B: invite (share URL), over the channel
+  B->>C: fetch share metadata, accept share
+  B->>C: fetch publicKey record, shared database
+  C-->>B: key id, description, P-256 + ML-KEM-768 public keys
+  B->>B: SharedKeyringEntry, source .cloudKit
